@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { EnquiryPayload } from "@/types";
+import { checkRateLimit, getClientIp } from "@/lib/security/rateLimit";
 
 interface ExtendedEnquiryPayload extends EnquiryPayload {
   source?: string;
@@ -7,6 +8,18 @@ interface ExtendedEnquiryPayload extends EnquiryPayload {
 
 export async function POST(req: Request) {
   try {
+    const ip = getClientIp(req);
+    const limit = checkRateLimit("enquiries", ip, 6, 15 * 60 * 1000);
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: "Too many submissions. Please wait a few minutes or email nexnikk@gmail.com." },
+        {
+          status: 429,
+          headers: { "Retry-After": String(limit.retryAfterSec ?? 60) },
+        }
+      );
+    }
+
     const body = (await req.json()) as Partial<ExtendedEnquiryPayload>;
 
     if (body.honeypot && body.honeypot.trim().length > 0) {
@@ -102,9 +115,7 @@ export async function POST(req: Request) {
     if (!firestoreRes.ok || !fsData.name) {
       return NextResponse.json(
         {
-          error:
-            fsData.error?.message ||
-            "Could not save enquiry to Firestore. Ensure Firestore is created and rules are deployed.",
+          error: "Could not save enquiry right now. Please try again or email nexnikk@gmail.com.",
         },
         { status: 502 }
       );

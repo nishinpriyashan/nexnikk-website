@@ -151,10 +151,9 @@ service cloud.firestore {
       );
     }
 
-    // Studio settings (e.g., bank details): readable by signed-in users, writable only by admin
+    // Studio settings (e.g., bank details): strictly admin-only; invoice bank details are scoped per issued invoice
     match /settings/{docId} {
-      allow read: if isSignedIn();
-      allow write: if isAdmin();
+      allow read, write: if isAdmin();
     }
 
     // Verified client reviews: clients can create a pending review ONLY for their own Completed project;

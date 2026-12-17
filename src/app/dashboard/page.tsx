@@ -42,7 +42,6 @@ import { ProjectProgressTracker } from "@/components/dashboard/ProjectProgressTr
 import { ClientPaymentsPanel } from "@/components/dashboard/ClientPaymentsPanel";
 import { ClientReviewsPanel } from "@/components/dashboard/ClientReviewsPanel";
 import type {
-  BankDetails,
   ClientProject,
   ClientReview,
   PaymentInvoice,
@@ -73,7 +72,6 @@ export default function ClientDashboardPage() {
   const [files, setFiles] = useState<ProjectFile[]>([]);
   const [payments, setPayments] = useState<PaymentInvoice[]>([]);
   const [reviews, setReviews] = useState<ClientReview[]>([]);
-  const [studioBank, setStudioBank] = useState<BankDetails | null>(null);
   const [notifications, setNotifications] = useState<PortalNotification[]>([]);
   const [portalError, setPortalError] = useState<string | null>(null);
 
@@ -173,16 +171,6 @@ export default function ClientDashboardPage() {
       () => {}
     );
 
-    const unsubBank = onSnapshot(
-      doc(db, "settings", "billing"),
-      (snap) => {
-        if (snap.exists()) {
-          setStudioBank(snap.data() as BankDetails);
-        }
-      },
-      () => {}
-    );
-
     const revQ = query(
       collection(db, "reviews"),
       where("clientId", "==", user.uid)
@@ -204,7 +192,6 @@ export default function ClientDashboardPage() {
       unsubProjects();
       unsubNotifs();
       unsubPayments();
-      unsubBank();
       unsubReviews();
     };
   }, [user, selectedId]);
@@ -753,7 +740,7 @@ export default function ClientDashboardPage() {
         <ClientPaymentsPanel
           userId={user.uid}
           invoices={payments}
-          studioBank={studioBank}
+          studioBank={payments.find((p) => p.bankDetails)?.bankDetails || null}
         />
       )}
 

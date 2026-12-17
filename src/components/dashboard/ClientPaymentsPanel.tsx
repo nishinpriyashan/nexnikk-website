@@ -15,7 +15,6 @@ import {
 } from "lucide-react";
 import { getFirebaseDb, getFirebaseStorage } from "@/lib/firebase/client";
 import { GlassCard } from "@/components/ui/GlassCard";
-import { siteConfig } from "@/config/site";
 import type { BankDetails, PaymentInvoice } from "@/types/portal";
 
 const MAX_PDF_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -58,7 +57,7 @@ export function ClientPaymentsPanel({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const bank = studioBank || siteConfig.billing;
+  const bank = studioBank || invoices.find((i) => i.bankDetails)?.bankDetails || null;
 
   const handleUploadReceipt = async (
     invoice: PaymentInvoice,
@@ -143,34 +142,36 @@ export function ClientPaymentsPanel({
 
   return (
     <div className="space-y-6">
-      {/* Studio Bank Details Card */}
-      <GlassCard hoverEffect={false} className="p-6 space-y-3">
-        <div className="flex items-center gap-2 font-bold text-[#F5F7FF]">
-          <Landmark className="h-5 w-5 text-cyan-400" />
-          NexNikk Bank Transfer Details
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 text-sm">
-          <div className="rounded-xl border border-white/10 bg-[#030712]/60 p-3">
-            <p className="text-xs text-[#9AA3C2]">Bank Name</p>
-            <p className="font-semibold text-[#F5F7FF]">{bank.bankName}</p>
+      {/* Studio Bank Details Card (only visible once the client has an issued invoice) */}
+      {bank && invoices.length > 0 && (
+        <GlassCard hoverEffect={false} className="p-6 space-y-3">
+          <div className="flex items-center gap-2 font-bold text-[#F5F7FF]">
+            <Landmark className="h-5 w-5 text-cyan-400" />
+            NexNikk Bank Transfer Details
           </div>
-          <div className="rounded-xl border border-white/10 bg-[#030712]/60 p-3">
-            <p className="text-xs text-[#9AA3C2]">Account Holder</p>
-            <p className="font-semibold text-[#F5F7FF]">{bank.accountHolder}</p>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 text-sm">
+            <div className="rounded-xl border border-white/10 bg-[#030712]/60 p-3">
+              <p className="text-xs text-[#9AA3C2]">Bank Name</p>
+              <p className="font-semibold text-[#F5F7FF]">{bank.bankName}</p>
+            </div>
+            <div className="rounded-xl border border-white/10 bg-[#030712]/60 p-3">
+              <p className="text-xs text-[#9AA3C2]">Account Holder</p>
+              <p className="font-semibold text-[#F5F7FF]">{bank.accountHolder}</p>
+            </div>
+            <div className="rounded-xl border border-white/10 bg-[#030712]/60 p-3">
+              <p className="text-xs text-[#9AA3C2]">Account Number</p>
+              <p className="font-semibold text-[#F5F7FF]">{bank.accountNumber}</p>
+            </div>
+            <div className="rounded-xl border border-white/10 bg-[#030712]/60 p-3">
+              <p className="text-xs text-[#9AA3C2]">SWIFT / IFSC / Branch</p>
+              <p className="font-semibold text-[#F5F7FF]">{bank.routingOrSwift}</p>
+            </div>
           </div>
-          <div className="rounded-xl border border-white/10 bg-[#030712]/60 p-3">
-            <p className="text-xs text-[#9AA3C2]">Account Number</p>
-            <p className="font-semibold text-[#F5F7FF]">{bank.accountNumber}</p>
-          </div>
-          <div className="rounded-xl border border-white/10 bg-[#030712]/60 p-3">
-            <p className="text-xs text-[#9AA3C2]">SWIFT / IFSC / Branch</p>
-            <p className="font-semibold text-[#F5F7FF]">{bank.routingOrSwift}</p>
-          </div>
-        </div>
-        {bank.instructions && (
-          <p className="text-sm text-[#C3C9E0]">{bank.instructions}</p>
-        )}
-      </GlassCard>
+          {bank.instructions && (
+            <p className="text-sm text-[#C3C9E0]">{bank.instructions}</p>
+          )}
+        </GlassCard>
+      )}
 
       {error && (
         <div role="alert" className="rounded-xl border border-rose-400/40 bg-rose-500/15 p-4 text-sm text-rose-200">
@@ -235,9 +236,11 @@ export function ClientPaymentsPanel({
                   </div>
                 )}
 
-                <p className="text-xs text-[#9AA3C2]">
-                  Pay to: {invBank.bankName} • Acc: {invBank.accountNumber}
-                </p>
+                {invBank && (
+                  <p className="text-xs text-[#9AA3C2]">
+                    Pay to: {invBank.bankName} • Acc: {invBank.accountNumber}
+                  </p>
+                )}
 
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                   {inv.receiptUrl && (

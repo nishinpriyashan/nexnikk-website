@@ -1,9 +1,22 @@
 import { NextResponse } from "next/server";
 import { servicesData } from "@/data/services";
 import { siteConfig } from "@/config/site";
+import { checkRateLimit, getClientIp } from "@/lib/security/rateLimit";
 
 export async function POST(req: Request) {
   try {
+    const ip = getClientIp(req);
+    const limit = checkRateLimit("ai_chat", ip, 20, 5 * 60 * 1000);
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: "Rate limit reached. Please wait a few minutes or email nexnikk@gmail.com." },
+        {
+          status: 429,
+          headers: { "Retry-After": String(limit.retryAfterSec ?? 60) },
+        }
+      );
+    }
+
     const body = await req.json();
     const message = typeof body.message === "string" ? body.message.trim() : "";
 
