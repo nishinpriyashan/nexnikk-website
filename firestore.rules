@@ -1,0 +1,192 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email == 'nexnikk@gmail.com' && request.auth.token.email_verified == true) ||
+        request.auth.token.role == 'admin' ||
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'
+      );
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Users collection: users can read/update their own profile (cannot escalate role)
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId) && request.resource.data.role == 'client';
+      allow update: if isAdmin() || (
+        isOwner(userId) &&
+        request.resource.data.role == resource.data.role
+      );
+      allow delete: if isAdmin();
+    }
+
+    // Public catalog collections
+    match /services/{slug} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /projects/{slug} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /blogPosts/{slug} {
+      allow read: if resource.data.published == true || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    match /testimonials/{id} {
+      allow read: if resource.data.isPublished == true || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    // Enquiries: strictly validated create; admins can read/manage
+    match /enquiries/{enquiryId} {
+      allow read, update, delete: if isAdmin();
+      allow create: if
+        request.resource.data.keys().hasAll(['name', 'email', 'message', 'status', 'source', 'createdAt']) &&
+        request.resource.data.status == 'new' &&
+        request.resource.data.source in ['contact_form', 'ai_chat'] &&
+        request.resource.data.name is string &&
+        request.resource.data.name.size() > 0 &&
+        request.resource.data.name.size() <= 120 &&
+        request.resource.data.email is string &&
+        request.resource.data.email.size() <= 180 &&
+        request.resource.data.message is string &&
+        request.resource.data.message.size() > 0 &&
+        request.resource.data.message.size() <= 4000;
+    }
+
+    // Client projects: clients can read their own, submit a new "Submitted" request,
+    // and clear unreadByClient; only admins can change status, progress, milestones, or quotes.
+    match /clientProjects/{projectId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.clientId == request.auth.uid);
+      allow create: if isAdmin() || (
+        isSignedIn() &&
+        request.resource.data.clientId == request.auth.uid &&
+        request.resource.data.status == 'Submitted' &&
+        request.resource.data.progressPercent == 10 &&
+        request.resource.data.title is string &&
+        request.resource.data.title.size() > 0 &&
+        request.resource.data.title.size() <= 160
+      );
+      allow update: if isAdmin() || (
+        isSignedIn() &&
+        resource.data.clientId == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['unreadByClient', 'unreadByAdmin'])
+      );
+      allow delete: if isAdmin();
+
+      match /messages/{msgId} {
+        allow read: if isAdmin() || (
+          isSignedIn() &&
+          get(/databases/$(database)/documents/clientProjects/$(projectId)).data.clientId == request.auth.uid
+        );
+        allow create: if isAdmin() || (
+          isSignedIn() &&
+          get(/databases/$(database)/documents/clientProjects/$(projectId)).data.clientId == request.auth.uid &&
+          request.resource.data.senderId == request.auth.uid &&
+          request.resource.data.senderRole == 'client' &&
+          request.resource.data.text is string &&
+          request.resource.data.text.size() > 0 &&
+          request.resource.data.text.size() <= 2000
+        );
+        allow update, delete: if isAdmin();
+      }
+
+      match /files/{fileId} {
+        allow read: if isAdmin() || (
+          isSignedIn() &&
+          get(/databases/$(database)/documents/clientProjects/$(projectId)).data.clientId == request.auth.uid
+        );
+        allow create: if isAdmin() || (
+          isSignedIn() &&
+          get(/databases/$(database)/documents/clientProjects/$(projectId)).data.clientId == request.auth.uid &&
+          request.resource.data.uploadedBy == request.auth.uid &&
+          request.resource.data.category == 'client_upload'
+        );
+        allow update, delete: if isAdmin();
+      }
+    }
+
+    // Notifications: users read and mark their own notifications read
+    match /notifications/{notifId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow update: if isAdmin() || (
+        isSignedIn() &&
+        resource.data.userId == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
+      );
+      allow create, delete: if isAdmin();
+    }
+
+    // Payments & invoices: clients read their own & upload PDF receipt (Unpaid/Rejected -> Under Review);
+    // only admins can create, confirm, or reject payments.
+    match /payments/{paymentId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.clientId == request.auth.uid);
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (
+        isSignedIn() &&
+        resource.data.clientId == request.auth.uid &&
+        resource.data.status in ['Unpaid', 'Rejected'] &&
+        request.resource.data.status == 'Under Review' &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'receiptUrl',
+          'receiptName',
+          'receiptStoragePath',
+          'status',
+          'uploadedAt',
+          'rejectionReason'
+        ])
+      );
+    }
+
+    // Studio settings (e.g., bank details): readable by signed-in users, writable only by admin
+    match /settings/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    // Verified client reviews: clients can create a pending review ONLY for their own Completed project;
+    // only admins can approve or reject; approved reviews are publicly readable.
+    match /reviews/{reviewId} {
+      allow read: if isAdmin() || resource.data.status == 'approved' || (
+        isSignedIn() && resource.data.clientId == request.auth.uid
+      );
+      allow create: if
+        isSignedIn() &&
+        request.resource.data.clientId == request.auth.uid &&
+        request.resource.data.status == 'pending' &&
+        request.resource.data.rating is int &&
+        request.resource.data.rating >= 1 &&
+        request.resource.data.rating <= 5 &&
+        request.resource.data.comment is string &&
+        request.resource.data.comment.size() > 0 &&
+        request.resource.data.comment.size() <= 1000 &&
+        get(/databases/$(database)/documents/clientProjects/$(request.resource.data.projectId)).data.clientId == request.auth.uid &&
+        get(/databases/$(database)/documents/clientProjects/$(request.resource.data.projectId)).data.status == 'Completed';
+      allow update, delete: if isAdmin();
+    }
+
+    // Email delivery logs: readable by admin, written by Cloud Functions
+    match /emailLogs/{logId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // Rate limits: server-only
+    match /rateLimits/{key} {
+      allow read, write: if false;
+    }
+  }
+}

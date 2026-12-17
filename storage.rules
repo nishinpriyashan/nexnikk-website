@@ -1,0 +1,58 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email == 'nexnikk@gmail.com' && request.auth.token.email_verified == true) ||
+        request.auth.token.role == 'admin' ||
+        firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == 'admin'
+      );
+    }
+
+    // Public portfolio/blog assets
+    match /public/{allPaths=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Project request attachments: owner or admin, max 15 MB
+    match /clients/{clientId}/requests/{fileName} {
+      allow read: if isAdmin() || (isSignedIn() && request.auth.uid == clientId);
+      allow write: if (isAdmin() || (isSignedIn() && request.auth.uid == clientId)) &&
+        request.resource.size <= 15 * 1024 * 1024;
+    }
+
+    // Payment PDF receipts: strictly PDF only, max 10 MB (never overlapped by a wildcard rule)
+    match /clients/{clientId}/{projectId}/receipts/{fileName} {
+      allow read: if isAdmin() || (isSignedIn() && request.auth.uid == clientId);
+      allow write: if (isAdmin() || (isSignedIn() && request.auth.uid == clientId)) &&
+        request.resource.size <= 10 * 1024 * 1024 &&
+        request.resource.contentType == 'application/pdf';
+    }
+
+    // Message attachments: owner or admin, max 25 MB
+    match /clients/{clientId}/{projectId}/messages/{fileName} {
+      allow read: if isAdmin() || (isSignedIn() && request.auth.uid == clientId);
+      allow write: if (isAdmin() || (isSignedIn() && request.auth.uid == clientId)) &&
+        request.resource.size <= 25 * 1024 * 1024;
+    }
+
+    // Final deliverables: client can read, ONLY admin can upload/overwrite
+    match /clients/{clientId}/{projectId}/deliverables/{fileName} {
+      allow read: if isAdmin() || (isSignedIn() && request.auth.uid == clientId);
+      allow write: if isAdmin() && request.resource.size <= 50 * 1024 * 1024;
+    }
+
+    // General client project files: single path level under projectId, max 25 MB
+    match /clients/{clientId}/{projectId}/{fileName} {
+      allow read: if isAdmin() || (isSignedIn() && request.auth.uid == clientId);
+      allow write: if (isAdmin() || (isSignedIn() && request.auth.uid == clientId)) &&
+        request.resource.size <= 25 * 1024 * 1024;
+    }
+  }
+}
