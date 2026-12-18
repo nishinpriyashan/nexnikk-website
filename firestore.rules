@@ -162,7 +162,7 @@ service cloud.firestore {
       allow read: if isAdmin() || resource.data.status == 'approved' || (
         isSignedIn() && resource.data.clientId == request.auth.uid
       );
-      allow create: if
+      allow create: if isAdmin() || (
         isSignedIn() &&
         request.resource.data.clientId == request.auth.uid &&
         request.resource.data.status == 'pending' &&
@@ -173,7 +173,8 @@ service cloud.firestore {
         request.resource.data.comment.size() > 0 &&
         request.resource.data.comment.size() <= 1000 &&
         get(/databases/$(database)/documents/clientProjects/$(request.resource.data.projectId)).data.clientId == request.auth.uid &&
-        get(/databases/$(database)/documents/clientProjects/$(request.resource.data.projectId)).data.status == 'Completed';
+        get(/databases/$(database)/documents/clientProjects/$(request.resource.data.projectId)).data.status == 'Completed'
+      );
       allow update, delete: if isAdmin();
     }
 
