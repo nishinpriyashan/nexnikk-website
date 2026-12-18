@@ -26,7 +26,7 @@ export function AIChatWidget() {
   const [messages, setMessages] = useState<ChatMsg[]>([
     {
       role: "assistant",
-      text: `Hi! I'm the NexNikk AI Assistant powered by Gemini. Ask me about our ${servicesData.length} services web development, Flutter & Kotlin mobile apps, UI/UX, or branding or tap 'Leave Details' for a quote.`,
+      text: `Hi! I'm the NexNikk AI Assistant. Ask me about our ${servicesData.length} services—web development, Flutter & Kotlin mobile apps, UI/UX, or branding, or tap 'Leave Details' for a quote.`,
     },
   ]);
 
